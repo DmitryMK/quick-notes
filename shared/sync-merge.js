@@ -1,0 +1,233 @@
+import { normalizeLang } from './i18n.js'
+
+export const MAX_NOTES = 80
+export const TOMBSTONE_TTL_MS = 30 * 24 * 3600 * 1000
+
+export const DEFAULT_PREFS = {
+  snoozeMin: 5,
+  timeFormat: '24h',
+  theme: 'dark',
+  language: 'en',
+  updatedAt: 0,
+}
+
+const VALID_SNOOZE = [5, 10, 15, 30]
+const VALID_THEMES = ['dark', 'light']
+const VALID_REPEATS = ['none', 'daily', 'weekdays', 'weekly']
+
+export function normalizeNoteReminder(rem) {
+  if (!rem || typeof rem !== 'object') return null
+  const triggerAt =
+    typeof rem.triggerAt === 'number' && Number.isFinite(rem.triggerAt)
+      ? rem.triggerAt
+      : Date.now() + 2 * 60 * 60 * 1000
+  const repeat = VALID_REPEATS.includes(rem.repeat) ? rem.repeat : 'none'
+  const weekDays = Array.isArray(rem.weekDays)
+    ? Array.from(
+        new Set(
+          rem.weekDays
+            .map((d) => Number(d))
+            .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+        )
+      ).sort((a, b) => a - b)
+    : []
+
+  return {
+    triggerAt,
+    repeat,
+    weekDays,
+    done: Boolean(rem.done),
+    lastCompletedAt:
+      typeof rem.lastCompletedAt === 'number' && Number.isFinite(rem.lastCompletedAt)
+        ? rem.lastCompletedAt
+        : 0,
+    alarmId: typeof rem.alarmId === 'number' && rem.alarmId > 0 ? rem.alarmId : 0,
+    snoozeAlarmId:
+      typeof rem.snoozeAlarmId === 'number' && rem.snoozeAlarmId > 0
+        ? rem.snoozeAlarmId
+        : 0,
+  }
+}
+
+export function hasSameReminderSchedule(a, b) {
+  if (!a || !b) return false
+  const daysA = Array.isArray(a.weekDays) ? [...a.weekDays].sort((x, y) => x - y).join(',') : ''
+  const daysB = Array.isArray(b.weekDays) ? [...b.weekDays].sort((x, y) => x - y).join(',') : ''
+  return (
+    a.triggerAt === b.triggerAt &&
+    (a.repeat || 'none') === (b.repeat || 'none') &&
+    daysA === daysB &&
+    Boolean(a.done) === Boolean(b.done)
+  )
+}
+
+export function normalizeNote(item) {
+  if (!item || !item.id) return null
+  const now = Date.now()
+  const createdAt =
+    typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+      ? item.createdAt
+      : now
+  const updatedAt =
+    typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+      ? item.updatedAt
+      : createdAt
+  const deleted = Boolean(item.deleted)
+  const rawColor = typeof item.color === 'string' ? item.color.trim().slice(0, 32) : ''
+  const rawCategory = typeof item.category === 'string' ? item.category.trim().slice(0, 64) : ''
+
+  return {
+    id: String(item.id),
+    text: String(item.text || '').trim().slice(0, 1000),
+    createdAt,
+    updatedAt,
+    deleted,
+    source: item.source === 'phone' ? 'phone' : 'watch',
+    color: rawColor || null,
+    category: rawCategory || null,
+    reminder: deleted ? null : normalizeNoteReminder(item.reminder),
+  }
+}
+
+export function normalizePrefs(prefs) {
+  const src = prefs && typeof prefs === 'object' ? prefs : {}
+  const snoozeMin = VALID_SNOOZE.includes(Number(src.snoozeMin))
+    ? Number(src.snoozeMin)
+    : DEFAULT_PREFS.snoozeMin
+  const timeFormat = '24h'
+  const theme = VALID_THEMES.includes(src.theme) ? src.theme : DEFAULT_PREFS.theme
+  const language = normalizeLang(src.language)
+  const updatedAt =
+    typeof src.updatedAt === 'number' && Number.isFinite(src.updatedAt)
+      ? src.updatedAt
+      : 0
+  return { snoozeMin, timeFormat, theme, language, updatedAt }
+}
+
+/**
+ * Strip watch-only alarm IDs before sending notes to phone storage.
+ */
+export function serializeForSync(state) {
+  const notes = Array.isArray(state && state.notes)
+    ? state.notes.map((n) => {
+        if (!n) return null
+        return {
+          id: n.id,
+          text: n.text,
+          createdAt: n.createdAt,
+          updatedAt: n.updatedAt,
+          deleted: Boolean(n.deleted),
+          source: n.source === 'phone' ? 'phone' : 'watch',
+          color: typeof n.color === 'string' && n.color.trim() ? n.color.trim().slice(0, 32) : null,
+          category:
+            typeof n.category === 'string' && n.category.trim()
+              ? n.category.trim().slice(0, 64)
+              : null,
+          reminder:
+            !n.deleted && n.reminder
+              ? {
+                  triggerAt: n.reminder.triggerAt,
+                  repeat: n.reminder.repeat || 'none',
+                  weekDays: Array.isArray(n.reminder.weekDays) ? n.reminder.weekDays : [],
+                  done: Boolean(n.reminder.done),
+                  lastCompletedAt: n.reminder.lastCompletedAt || 0,
+                }
+              : null,
+        }
+      }).filter(Boolean)
+    : []
+
+  return {
+    notes,
+    prefs: normalizePrefs(state && state.prefs),
+  }
+}
+
+/**
+ * Last-write-wins merge for unified Note objects (each may carry an optional reminder).
+ * - Tie-break deterministically prefers remote when updatedAt is equal.
+ * - When preserveWatchAlarmFields is true and remote wins:
+ *   - If both local.reminder and remote.reminder exist with the SAME schedule,
+ *     local alarmId & snoozeAlarmId are carried over.
+ *   - Otherwise alarmId & snoozeAlarmId are reset to 0 so reconcileAlarms cancels
+ *     the stale orphan alarm and registers a fresh one.
+ */
+export function mergeNotes(localNotes, remoteNotes, options = {}) {
+  const {
+    nowMs = Date.now(),
+    maxItems = MAX_NOTES,
+    preserveWatchAlarmFields = false,
+  } = options
+
+  const byId = new Map()
+
+  for (const raw of Array.isArray(localNotes) ? localNotes : []) {
+    const item = normalizeNote(raw)
+    if (!item) continue
+    byId.set(item.id, item)
+  }
+
+  for (const raw of Array.isArray(remoteNotes) ? remoteNotes : []) {
+    const remote = normalizeNote(raw)
+    if (!remote) continue
+    const local = byId.get(remote.id)
+
+    if (!local) {
+      if (preserveWatchAlarmFields && remote.reminder) {
+        remote.reminder = { ...remote.reminder, alarmId: 0, snoozeAlarmId: 0 }
+      }
+      byId.set(remote.id, remote)
+      continue
+    }
+
+    const remoteWins = (remote.updatedAt || 0) >= (local.updatedAt || 0)
+    if (!remoteWins) continue
+
+    if (preserveWatchAlarmFields && remote.reminder) {
+      if (local.reminder && hasSameReminderSchedule(local.reminder, remote.reminder)) {
+        remote.reminder = {
+          ...remote.reminder,
+          alarmId: local.reminder.alarmId || 0,
+          snoozeAlarmId: local.reminder.snoozeAlarmId || 0,
+        }
+      } else {
+        remote.reminder = {
+          ...remote.reminder,
+          alarmId: 0,
+          snoozeAlarmId: 0,
+        }
+      }
+    }
+
+    byId.set(remote.id, remote)
+  }
+
+  const cutoff = nowMs - TOMBSTONE_TTL_MS
+  const active = []
+  const tombstones = []
+
+  for (const item of byId.values()) {
+    if (item.deleted) {
+      if ((item.updatedAt || 0) >= cutoff) {
+        tombstones.push(item)
+      }
+    } else {
+      active.push(item)
+    }
+  }
+
+  active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  tombstones.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+
+  const keptActive = active.slice(0, maxItems)
+  const remainingSlots = Math.max(0, maxItems - keptActive.length)
+  const keptTombstones = tombstones.slice(0, remainingSlots)
+
+  return [...keptActive, ...keptTombstones]
+}
+
+export function mergePrefs(localPrefs, remotePrefs) {
+  const local = normalizePrefs(localPrefs)
+  const remote = normalizePrefs(remotePrefs)
+  return remote.updatedAt >= local.updatedAt ? remote : local
+}
