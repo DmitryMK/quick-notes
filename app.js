@@ -4,6 +4,7 @@ App(
   BaseApp({
     globalData: {
       launchParam: '',
+      notesViewMode: 'notes',
     },
     onCreate(params) {
       this.globalData.launchParam =

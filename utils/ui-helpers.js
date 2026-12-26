@@ -1,5 +1,6 @@
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
 import { createKeyboard, event, getTextLayout, inputType, widget } from '@zos/ui'
+import { scrollTo } from '@zos/page'
 import { showToast } from '@zos/interaction'
 
 const info = getDeviceInfo()
@@ -196,4 +197,31 @@ export function parseRouteParams(raw) {
   } catch (_) {
     return { raw: str }
   }
+}
+
+export function resetPageScroll() {
+  if (typeof scrollTo === 'function') {
+    try {
+      scrollTo({ y: 0 })
+    } catch (_) {}
+  }
+}
+
+export function getNotesViewMode() {
+  try {
+    const app = typeof getApp === 'function' ? getApp() : null
+    const gd = app && app._options && app._options.globalData
+    return gd && gd.notesViewMode === 'bin' ? 'bin' : 'notes'
+  } catch (_) {
+    return 'notes'
+  }
+}
+
+export function setNotesViewMode(mode) {
+  try {
+    const app = typeof getApp === 'function' ? getApp() : null
+    if (app && app._options && app._options.globalData) {
+      app._options.globalData.notesViewMode = mode === 'bin' ? 'bin' : 'notes'
+    }
+  } catch (_) {}
 }

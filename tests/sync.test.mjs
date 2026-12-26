@@ -232,6 +232,9 @@ test('i18n translations and localized date/reminder formatting', () => {
   assert.equal(t('es', 'themeLight'), 'Claro')
   assert.equal(t('pt', 'saveReminder'), 'Salvar Lembrete')
   assert.equal(t('ru', 'settingsTitle'), 'Настройки')
+  assert.equal(t('zh', 'settingsTitle'), '设置')
+  assert.equal(t('ja', 'recycleBin'), 'ゴミ箱')
+  assert.equal(t('ko', 'aboutTitle'), '정보')
   assert.equal(t('unknown', 'settingsTitle'), 'Settings')
 
   const nowCtx = buildNowContextFromParts({
@@ -247,6 +250,9 @@ test('i18n translations and localized date/reminder formatting', () => {
   assert.equal(formatDateOnly(nowCtx.utcMs, nowCtx, 'es'), 'Hoy · Dic 25')
   assert.equal(formatDateOnly(nowCtx.utcMs + 86400000, nowCtx, 'pt'), 'Amanhã · Dez 26')
   assert.equal(formatReminderTime(nowCtx.utcMs + 3600000, nowCtx, true, 'ru'), 'Сегодня 15:15')
+  assert.equal(formatDateOnly(nowCtx.utcMs, nowCtx, 'zh'), '今天 · 12月 25')
+  assert.equal(formatDateOnly(nowCtx.utcMs + 86400000, nowCtx, 'ja'), '明日 · 12月 26')
+  assert.equal(formatReminderTime(nowCtx.utcMs + 3600000, nowCtx, true, 'ko'), '오늘 15:15')
 })
 
 test('computeNextRepeatUtcMs handles daily, weekdays Fri->Mon, and weekly [1,3]', () => {
@@ -396,4 +402,53 @@ test('formatLastUpdate always includes clock time for today, yesterday, and olde
   assert.equal(formatLastUpdate(nowCtx.utcMs, nowCtx, true, 'en'), 'Today 14:15')
   assert.equal(formatLastUpdate(nowCtx.utcMs - 86400000, nowCtx, false, 'en'), 'Yesterday 2:15 PM')
   assert.equal(formatLastUpdate(nowCtx.utcMs - 3 * 86400000, nowCtx, true, 'en'), 'Dec 22 14:15')
+})
+
+test('recycle bin: binned note keeps text, restore updates updatedAt, purge clears text and beats stale copies', () => {
+  const nowMs = 1_700_000_000_000
+  const binned = normalizeNote({
+    id: 'n_bin',
+    text: 'Keep me in bin',
+    createdAt: nowMs - 10000,
+    updatedAt: nowMs - 5000,
+    deleted: true,
+    purged: false,
+  })
+  assert.equal(binned.deleted, true)
+  assert.equal(binned.purged, false)
+  assert.equal(binned.text, 'Keep me in bin')
+
+  const restored = normalizeNote({
+    ...binned,
+    deleted: false,
+    updatedAt: nowMs - 2000,
+  })
+  assert.equal(restored.deleted, false)
+  assert.equal(restored.purged, false)
+  assert.equal(restored.text, 'Keep me in bin')
+
+  const mergedRestore = mergeNotes([binned], [restored], { nowMs, maxItems: 80 })
+  assert.equal(mergedRestore.length, 1)
+  assert.equal(mergedRestore[0].deleted, false)
+  assert.equal(mergedRestore[0].updatedAt, nowMs - 2000)
+
+  const purged = normalizeNote({
+    ...binned,
+    deleted: true,
+    purged: true,
+    updatedAt: nowMs - 1000,
+  })
+  assert.equal(purged.purged, true)
+  assert.equal(purged.text, '')
+  assert.equal(purged.reminder, null)
+
+  const serialized = serializeForSync({ notes: [purged], prefs: {} })
+  assert.equal(serialized.notes[0].purged, true)
+  assert.equal(serialized.notes[0].text, '')
+
+  const mergedPurge = mergeNotes([restored], [purged], { nowMs, maxItems: 80 })
+  assert.equal(mergedPurge.length, 1)
+  assert.equal(mergedPurge[0].deleted, true)
+  assert.equal(mergedPurge[0].purged, true)
+  assert.equal(mergedPurge[0].text, '')
 })

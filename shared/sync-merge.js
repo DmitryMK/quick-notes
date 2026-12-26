@@ -73,15 +73,17 @@ export function normalizeNote(item) {
       ? item.updatedAt
       : createdAt
   const deleted = Boolean(item.deleted)
+  const purged = deleted && Boolean(item.purged)
   const rawColor = typeof item.color === 'string' ? item.color.trim().slice(0, 32) : ''
   const rawCategory = typeof item.category === 'string' ? item.category.trim().slice(0, 64) : ''
 
   return {
     id: String(item.id),
-    text: String(item.text || '').trim().slice(0, 1000),
+    text: purged ? '' : String(item.text || '').trim().slice(0, 1000),
     createdAt,
     updatedAt,
     deleted,
+    purged,
     source: item.source === 'phone' ? 'phone' : 'watch',
     color: rawColor || null,
     category: rawCategory || null,
@@ -113,10 +115,11 @@ export function serializeForSync(state) {
         if (!n) return null
         return {
           id: n.id,
-          text: n.text,
+          text: n.deleted && n.purged ? '' : n.text,
           createdAt: n.createdAt,
           updatedAt: n.updatedAt,
           deleted: Boolean(n.deleted),
+          purged: Boolean(n.deleted && n.purged),
           source: n.source === 'phone' ? 'phone' : 'watch',
           color: typeof n.color === 'string' && n.color.trim() ? n.color.trim().slice(0, 32) : null,
           category:
@@ -204,26 +207,30 @@ export function mergeNotes(localNotes, remoteNotes, options = {}) {
 
   const cutoff = nowMs - TOMBSTONE_TTL_MS
   const active = []
-  const tombstones = []
+  const binned = []
+  const purged = []
 
   for (const item of byId.values()) {
-    if (item.deleted) {
-      if ((item.updatedAt || 0) >= cutoff) {
-        tombstones.push(item)
-      }
-    } else {
+    if (!item.deleted) {
       active.push(item)
+    } else if ((item.updatedAt || 0) >= cutoff) {
+      if (item.purged) {
+        purged.push(item)
+      } else {
+        binned.push(item)
+      }
     }
   }
 
   active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-  tombstones.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  binned.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  purged.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
 
   const keptActive = active.slice(0, maxItems)
-  const remainingSlots = Math.max(0, maxItems - keptActive.length)
-  const keptTombstones = tombstones.slice(0, remainingSlots)
+  const keptBinned = binned.slice(0, Math.max(0, maxItems - keptActive.length))
+  const keptPurged = purged.slice(0, Math.max(0, maxItems - keptActive.length - keptBinned.length))
 
-  return [...keptActive, ...keptTombstones]
+  return [...keptActive, ...keptBinned, ...keptPurged]
 }
 
 export function mergePrefs(localPrefs, remotePrefs) {

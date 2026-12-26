@@ -22,6 +22,7 @@ import {
   BOTTOM_PAD,
   GAP,
   HALF_WIDTH,
+  THIRD_WIDTH,
   FOURTH_WIDTH,
   FONT,
   SIZES,
@@ -29,8 +30,8 @@ import {
   createBgWidget,
   measureTextHeight,
   hasSystemKeyboard,
-  bindTap,
   parseRouteParams,
+  setNotesViewMode,
   toast,
 } from '../utils/ui-helpers'
 import {
@@ -38,6 +39,8 @@ import {
   findNoteById,
   updateNoteText,
   deleteNote,
+  restoreNote,
+  permanentlyDeleteNote,
 } from '../utils/storage'
 import { getNowContext, is24HourClock } from '../utils/clock'
 import { cancelNoteAlarms } from '../utils/alarm-manager'
@@ -54,6 +57,7 @@ Page(
     state: {
       noteId: '',
       isNew: false,
+      fromBin: false,
       appState: null,
       note: null,
       confirmDelete: false,
@@ -66,6 +70,7 @@ Page(
       const parsed = parseRouteParams(params)
       this.state.noteId = parsed.id || ''
       this.state.isNew = Boolean(parsed.isNew)
+      this.state.fromBin = Boolean(parsed.fromBin)
     },
 
     build() {
@@ -99,7 +104,11 @@ Page(
       const appState = loadState()
       this.state.appState = appState
       const note = findNoteById(appState, this.state.noteId)
-      this.state.note = note && !note.deleted ? note : null
+      if (this.state.fromBin) {
+        this.state.note = note && note.deleted && !note.purged ? note : null
+      } else {
+        this.state.note = note && !note.deleted ? note : null
+      }
     },
 
     clearWidgets() {
@@ -160,7 +169,7 @@ Page(
             const nextText = result && result.data ? String(result.data).trim() : ''
             if (nextText) {
               const existing = String(this.state.note.text || '').trim()
-              const finalText = isVoice && existing ? `${existing} ${nextText}` : nextText
+              const finalText = isVoice && existing ? `${existing}\n${nextText}` : nextText
               const nowCtx = getNowContext()
               updateNoteText(this.state.appState, this.state.note.id, finalText, nowCtx.utcMs)
               this.state.confirmDelete = false
@@ -187,6 +196,7 @@ Page(
     },
 
     goToNotesList() {
+      setNotesViewMode('notes')
       if (this.state.isNew) {
         replace({ url: 'page/notes' })
       } else {
@@ -218,7 +228,38 @@ Page(
       cancelNoteAlarms(this.state.note)
       deleteNote(this.state.appState, this.state.note.id, nowCtx.utcMs)
       this.pushSync()
-      toast(t(lang, 'noteDeleted'))
+      toast(t(lang, 'movedToBin'))
+      back()
+    },
+
+    handleRestore() {
+      if (!this.state.note) return
+      const prefs = (this.state.appState && this.state.appState.prefs) || {}
+      const lang = prefs.language || 'en'
+      const nowCtx = getNowContext()
+      restoreNote(this.state.appState, this.state.note.id, nowCtx.utcMs)
+      this.pushSync()
+      toast(t(lang, 'noteRestored'))
+      setNotesViewMode('bin')
+      back()
+    },
+
+    handlePermanentDelete() {
+      if (!this.state.note) return
+      const prefs = (this.state.appState && this.state.appState.prefs) || {}
+      const lang = prefs.language || 'en'
+      if (!this.state.confirmDelete) {
+        this.state.confirmDelete = true
+        toast(t(lang, 'confirmQ'))
+        this.render()
+        return
+      }
+      const nowCtx = getNowContext()
+      cancelNoteAlarms(this.state.note)
+      permanentlyDeleteNote(this.state.appState, this.state.note.id, nowCtx.utcMs)
+      this.pushSync()
+      toast(t(lang, 'noteDeletedForever'))
+      setNotesViewMode('bin')
       back()
     },
 
@@ -411,8 +452,8 @@ Page(
 
       y += Math.max(6, Math.floor(GAP * 0.6))
 
-      // Full-screen note card (tap anywhere to edit)
-      const cardBg = this.addWidget(widget.FILL_RECT, {
+      // Full-screen note card (read-only; edit via Edit icon)
+      this.addWidget(widget.FILL_RECT, {
         x: SIDE_PAD,
         y,
         w: CONTENT_WIDTH,
@@ -420,7 +461,7 @@ Page(
         radius: SIZES.cardRadius,
         color: colors.surface,
       })
-      const cardText = this.addWidget(widget.TEXT, {
+      this.addWidget(widget.TEXT, {
         x: SIDE_PAD + SIZES.cardPadX,
         y: y + SIZES.cardPadY,
         w: innerW,
@@ -432,16 +473,59 @@ Page(
         align_v: align.TOP,
         text_style: text_style.WRAP,
       })
-      const toggleEditMode = () => {
-        this.state.editMode = !this.state.editMode
-        this.state.confirmDelete = false
-        this.render()
-      }
-      bindTap(cardBg, toggleEditMode)
-      bindTap(cardText, toggleEditMode)
       y += cardH + GAP
 
-      if (this.state.editMode) {
+      if (this.state.fromBin) {
+        // Recycle bin note view: 3 icon buttons — Back | Restore | Permanently Delete
+        const binBtnRadius = Math.round(Math.min(THIRD_WIDTH, btnH) * 0.28)
+        const binIconSize = Math.round(Math.min(THIRD_WIDTH, btnH) * 0.56)
+
+        this.renderIconButton({
+          x: SIDE_PAD,
+          y,
+          w: THIRD_WIDTH,
+          h: btnH,
+          radius: binBtnRadius,
+          bgColor: colors.surface,
+          pressColor: colors.surfacePress,
+          iconSrc: isLight ? 'ic_back_l.png' : 'ic_back_d.png',
+          iconSize: binIconSize,
+          onTap: () => {
+            setNotesViewMode('bin')
+            back()
+          },
+        })
+
+        this.renderIconButton({
+          x: SIDE_PAD + THIRD_WIDTH + GAP,
+          y,
+          w: THIRD_WIDTH,
+          h: btnH,
+          radius: binBtnRadius,
+          bgColor: colors.success,
+          pressColor: colors.successPress,
+          iconSrc: 'ic_restore.png',
+          iconSize: binIconSize,
+          onTap: () => this.handleRestore(),
+        })
+
+        this.renderIconButton({
+          x: SIDE_PAD + (THIRD_WIDTH + GAP) * 2,
+          y,
+          w: THIRD_WIDTH,
+          h: btnH,
+          radius: binBtnRadius,
+          bgColor: this.state.confirmDelete ? colors.danger : colors.surface,
+          pressColor: this.state.confirmDelete ? colors.dangerPress : colors.surfacePress,
+          iconSrc: this.state.confirmDelete
+            ? 'ic_bin_on.png'
+            : isLight
+              ? 'ic_bin_l.png'
+              : 'ic_bin_d.png',
+          iconSize: binIconSize,
+          onTap: () => this.handlePermanentDelete(),
+        })
+      } else if (this.state.editMode) {
         // Edit mode bottom bar: 2 icons — Keyboard (type) | Microphone (dictate)
         const editRadius = Math.round(Math.min(HALF_WIDTH, btnH) * 0.28)
         const editIconSize = Math.round(Math.min(HALF_WIDTH, btnH) * 0.56)

@@ -24,12 +24,16 @@ function capNotes(list) {
   const active = list
     .filter((i) => !i.deleted)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-  const tomb = list
-    .filter((i) => i.deleted)
+  const binned = list
+    .filter((i) => i.deleted && !i.purged)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  const purged = list
+    .filter((i) => i.deleted && i.purged)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
   const keptActive = active.slice(0, MAX_NOTES)
-  const keptTomb = tomb.slice(0, Math.max(0, MAX_NOTES - keptActive.length))
-  return [...keptActive, ...keptTomb]
+  const keptBinned = binned.slice(0, Math.max(0, MAX_NOTES - keptActive.length))
+  const keptPurged = purged.slice(0, Math.max(0, MAX_NOTES - keptActive.length - keptBinned.length))
+  return [...keptActive, ...keptBinned, ...keptPurged]
 }
 
 function migrateLegacyReminders(notes, legacyReminders) {
@@ -157,6 +161,12 @@ export function getActiveNotes(state) {
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
 }
 
+export function getDeletedNotes(state) {
+  return (state.notes || [])
+    .filter((n) => n && n.deleted && !n.purged)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+}
+
 export function countActiveReminders(state, nowMs = Date.now()) {
   return (state.notes || []).filter(
     (n) =>
@@ -230,10 +240,50 @@ export function deleteNote(state, id, nowMs = Date.now()) {
   const existing = findNoteById(state, id)
   if (!existing) return false
   existing.deleted = true
+  existing.purged = false
   existing.reminder = null
   existing.updatedAt = nowMs
   saveState(state)
   return true
+}
+
+export function restoreNote(state, id, nowMs = Date.now()) {
+  const existing = findNoteById(state, id)
+  if (!existing) return null
+  existing.deleted = false
+  existing.purged = false
+  existing.updatedAt = nowMs
+  saveState(state)
+  return existing
+}
+
+export function permanentlyDeleteNote(state, id, nowMs = Date.now()) {
+  const existing = findNoteById(state, id)
+  if (!existing) return false
+  existing.deleted = true
+  existing.purged = true
+  existing.text = ''
+  existing.reminder = null
+  existing.updatedAt = nowMs
+  saveState(state)
+  return true
+}
+
+export function emptyRecycleBin(state, nowMs = Date.now()) {
+  let count = 0
+  for (const n of state.notes || []) {
+    if (n && n.deleted && !n.purged) {
+      n.purged = true
+      n.text = ''
+      n.reminder = null
+      n.updatedAt = nowMs
+      count += 1
+    }
+  }
+  if (count > 0) {
+    saveState(state)
+  }
+  return count
 }
 
 export function updatePrefs(state, patch, nowMs = Date.now()) {

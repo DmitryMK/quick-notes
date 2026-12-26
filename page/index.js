@@ -25,6 +25,7 @@ import {
   getThemeColors,
   createBgWidget,
   hasSystemKeyboard,
+  setNotesViewMode,
   toast,
 } from '../utils/ui-helpers'
 import {
@@ -438,7 +439,10 @@ Page(
         badgeText: notes.length > 0 ? (notes.length > 99 ? '99+' : String(notes.length)) : '',
         badgeBg: colors.notePrimary,
         badgeColor: colors.onPrimary,
-        onTap: () => push({ url: 'page/notes' }),
+        onTap: () => {
+          setNotesViewMode('notes')
+          push({ url: 'page/notes' })
+        },
       })
 
       // Bottom-right: Settings (gear)

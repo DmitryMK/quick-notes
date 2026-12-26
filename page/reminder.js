@@ -30,6 +30,7 @@ import {
   truncateText,
   bindTap,
   parseRouteParams,
+  resetPageScroll,
   toast,
 } from '../utils/ui-helpers'
 import {
@@ -75,6 +76,7 @@ Page(
       noteId: '',
       isEditReminder: false,
       viewMode: 'main', // 'main' | 'date' | 'time' | 'confirm_past'
+      lastViewMode: 'main',
       appState: null,
       note: null,
       draft: null,
@@ -546,6 +548,11 @@ Page(
         this.renderConfirmPast(nowCtx, true, colors, lang)
       } else {
         this.renderMainView(nowCtx, true, colors, lang)
+      }
+
+      if (this.state.lastViewMode !== this.state.viewMode) {
+        this.state.lastViewMode = this.state.viewMode
+        resetPageScroll()
       }
     },
 

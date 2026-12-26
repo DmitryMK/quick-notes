@@ -4,6 +4,10 @@
   "description": "Voice & typed notes with watch alerts and phone sync.",
   "license": "MIT",
   "author": "Dmitry",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DmitryMK/quick-notes.git"
+  },
   "private": true,
   "scripts": {
     "dev": "zeus dev",

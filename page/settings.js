@@ -26,6 +26,7 @@ import {
   getThemeColors,
   createBgWidget,
   measureTextHeight,
+  resetPageScroll,
 } from '../utils/ui-helpers'
 import { loadState, updatePrefs } from '../utils/storage'
 import { getNowContext } from '../utils/clock'
@@ -39,6 +40,7 @@ Page(
     state: {
       appState: null,
       viewMode: 'main', // 'main' | 'lang' | 'about'
+      lastViewMode: 'main',
       widgets: [],
     },
 
@@ -196,6 +198,11 @@ Page(
         this.renderAbout(colors, lang, isLight)
       } else {
         this.renderMain(prefs, colors, lang)
+      }
+
+      if (this.state.lastViewMode !== this.state.viewMode) {
+        this.state.lastViewMode = this.state.viewMode
+        resetPageScroll()
       }
     },
 
