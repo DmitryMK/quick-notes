@@ -47,6 +47,7 @@ export interface AppPrefs {
   timeFormat: '24h'
   theme: ThemeMode
   language: LangCode
+  phoneSync: boolean
   updatedAt: number
 }
 

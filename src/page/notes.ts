@@ -105,9 +105,11 @@ Page(
     },
 
     syncWithPhone() {
+      const currentState = this.state.appState || loadState()
+      if (currentState.prefs && currentState.prefs.phoneSync === false) return
       if (this.state.syncing || typeof this.request !== 'function') return
       this.state.syncing = true
-      const payload = serializeForSync(this.state.appState || loadState())
+      const payload = serializeForSync(currentState)
 
       this.request({
         method: 'SYNC_STATE',
@@ -151,8 +153,9 @@ Page(
     },
 
     pushSync() {
+      if (!this.state.appState || this.state.appState.prefs.phoneSync === false) return
       try {
-        if (typeof this.call === 'function' && this.state.appState) {
+        if (typeof this.call === 'function') {
           this.call({
             method: 'SYNC_STATE',
             params: JSON.stringify(serializeForSync(this.state.appState)) as any,

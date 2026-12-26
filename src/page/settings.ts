@@ -92,14 +92,16 @@ Page(
       const nowCtx = getNowContext();
       updatePrefs(appState, patch, nowCtx.utcMs);
       this.state.appState = appState;
-      try {
-        if (typeof this.call === "function") {
-          this.call({
-            method: "SYNC_STATE",
-            params: JSON.stringify(serializeForSync(appState)) as any,
-          });
-        }
-      } catch (_) {}
+      if (appState.prefs.phoneSync !== false) {
+        try {
+          if (typeof this.call === "function") {
+            this.call({
+              method: "SYNC_STATE",
+              params: JSON.stringify(serializeForSync(appState)) as any,
+            });
+          }
+        } catch (_) {}
+      }
       this.render();
     },
 
@@ -228,16 +230,25 @@ Page(
     },
 
     renderMain(prefs: AppPrefs, colors: ThemeColors, lang: string) {
+      const isLight = prefs.theme === "light";
+      const syncEnabled = prefs.phoneSync !== false;
+      const titleH = Math.ceil(FONT.title * 1.2);
+      const headerH = Math.max(titleH, 48);
+      const availH = SCREEN_HEIGHT - (TOP_PAD + headerH + GAP) - BOTTOM_PAD;
+      const rowH = Math.max(66, Math.floor((availH - GAP * 4) / 5));
+      const radius = Math.round(rowH * 0.35);
+      const totalH = Math.max(
+        SCREEN_HEIGHT,
+        TOP_PAD + headerH + GAP + 5 * rowH + 4 * GAP + BOTTOM_PAD,
+      );
+
       createBgWidget(
         (type, props) => this.addWidget(type, props),
         colors,
-        SCREEN_HEIGHT,
+        totalH,
       );
-      const isLight = prefs.theme === "light";
       let y = TOP_PAD;
 
-      const titleH = Math.ceil(FONT.title * 1.2);
-      const headerH = Math.max(titleH, 48);
       const { titleX, titleW } = this.renderTopBackButton(
         colors,
         isLight,
@@ -256,10 +267,6 @@ Page(
         align_v: align.CENTER_V,
       });
       y += headerH + GAP;
-
-      const availH = SCREEN_HEIGHT - y - BOTTOM_PAD;
-      const rowH = Math.max(66, Math.floor((availH - GAP * 3) / 4));
-      const radius = Math.round(rowH * 0.35);
 
       // Theme toggle
       this.addWidget(widget.BUTTON, {
@@ -322,6 +329,22 @@ Page(
       });
       y += rowH + GAP;
 
+      // Phone sync toggle
+      this.addWidget(widget.BUTTON, {
+        x: SIDE_PAD,
+        y,
+        w: CONTENT_WIDTH,
+        h: rowH,
+        radius,
+        normal_color: colors.surface,
+        press_color: colors.surfacePress,
+        text: `${t(lang, "phoneSyncLabel")}: ${t(lang, syncEnabled ? "syncOn" : "syncOff")}`,
+        text_size: FONT.chip,
+        color: syncEnabled ? colors.noteAccent : colors.muted,
+        click_func: () => this.applyPatch({ phoneSync: !syncEnabled }),
+      });
+      y += rowH + GAP;
+
       // About section trigger
       this.addWidget(widget.BUTTON, {
         x: SIDE_PAD,
@@ -338,6 +361,15 @@ Page(
           this.state.viewMode = "about";
           this.render();
         },
+      });
+      y += rowH + BOTTOM_PAD;
+
+      this.addWidget(widget.FILL_RECT, {
+        x: 0,
+        y,
+        w: 1,
+        h: 1,
+        color: colors.bg,
       });
     },
 

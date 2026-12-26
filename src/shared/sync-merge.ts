@@ -17,6 +17,7 @@ export const DEFAULT_PREFS: AppPrefs = {
   timeFormat: '24h',
   theme: 'dark',
   language: 'en',
+  phoneSync: true,
   updatedAt: 0,
 }
 
@@ -124,11 +125,13 @@ export function normalizePrefs(prefs: unknown): AppPrefs {
     ? (src.theme as ThemeMode)
     : DEFAULT_PREFS.theme
   const language = normalizeLang(src.language)
+  const phoneSync =
+    typeof src.phoneSync === 'boolean' ? src.phoneSync : DEFAULT_PREFS.phoneSync
   const updatedAt =
     typeof src.updatedAt === 'number' && Number.isFinite(src.updatedAt)
       ? src.updatedAt
       : 0
-  return { snoozeMin, timeFormat, theme, language, updatedAt }
+  return { snoozeMin, timeFormat, theme, language, phoneSync, updatedAt }
 }
 
 /**

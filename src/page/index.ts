@@ -49,7 +49,6 @@ import type { AppState } from '../shared/types'
 Page(
   BasePage({
     state: {
-      syncLabel: '',
       syncing: false,
       appState: null as AppState | null,
       widgets: [] as any[],
@@ -177,10 +176,12 @@ Page(
     },
 
     syncWithPhone() {
+      const currentState = this.state.appState || loadState()
+      if (currentState.prefs && currentState.prefs.phoneSync === false) return
       if (this.state.syncing || typeof this.request !== 'function') return
       this.state.syncing = true
 
-      const payload = serializeForSync(this.state.appState || loadState())
+      const payload = serializeForSync(currentState)
       this.request({
         method: 'SYNC_STATE',
         params: JSON.stringify(payload) as any,
@@ -202,13 +203,10 @@ Page(
           reconcileAlarms(current.notes, nowCtx)
           saveState(current)
           this.state.appState = current
-          this.state.syncLabel = 'synced'
           this.render()
         })
         .catch(() => {
           this.state.syncing = false
-          this.state.syncLabel = 'offline'
-          this.render()
         })
     },
 
@@ -379,23 +377,14 @@ Page(
           ? t(lang, 'remOne', { n: activeReminders })
           : t(lang, 'remMany', { n: activeReminders })
       const counts = `${noteText} · ${remText}`
-      const subtitle = this.state.syncLabel
-        ? `${counts} · ${t(lang, this.state.syncLabel)}`
-        : counts
-      const subColor =
-        this.state.syncLabel === 'synced'
-          ? colors.noteAccent
-          : this.state.syncLabel === 'offline'
-            ? colors.warn
-            : colors.muted
 
       this.addWidget(widget.TEXT, {
         x: SIDE_PAD,
         y,
         w: CONTENT_WIDTH,
         h: statusH,
-        text: subtitle,
-        color: subColor,
+        text: counts,
+        color: colors.muted,
         text_size: FONT.status,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,

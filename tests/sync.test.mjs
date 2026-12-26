@@ -174,16 +174,17 @@ test('tombstone TTL pruning and collection cap favor active notes', () => {
   )
 })
 
-test('mergePrefs chooses newer updatedAt, always enforces 24h, and validates snooze, theme, and language', () => {
-  const local = { snoozeMin: 10, timeFormat: '12h', theme: 'light', language: 'es', updatedAt: 200 }
-  const remoteOld = { snoozeMin: 30, timeFormat: 'auto', theme: 'dark', language: 'fr', updatedAt: 100 }
-  const remoteNew = { snoozeMin: 99, timeFormat: 'bad', theme: 'neon', language: 'zz', updatedAt: 300 }
+test('mergePrefs chooses newer updatedAt, always enforces 24h, and validates snooze, theme, language, and phoneSync', () => {
+  const local = { snoozeMin: 10, timeFormat: '12h', theme: 'light', language: 'es', phoneSync: false, updatedAt: 200 }
+  const remoteOld = { snoozeMin: 30, timeFormat: 'auto', theme: 'dark', language: 'fr', phoneSync: true, updatedAt: 100 }
+  const remoteNew = { snoozeMin: 99, timeFormat: 'bad', theme: 'neon', language: 'zz', phoneSync: 'invalid', updatedAt: 300 }
 
   assert.deepEqual(mergePrefs(local, remoteOld), {
     snoozeMin: 10,
     timeFormat: '24h',
     theme: 'light',
     language: 'es',
+    phoneSync: false,
     updatedAt: 200,
   })
   assert.deepEqual(mergePrefs(local, remoteNew), {
@@ -191,6 +192,7 @@ test('mergePrefs chooses newer updatedAt, always enforces 24h, and validates sno
     timeFormat: '24h',
     theme: 'dark',
     language: 'en',
+    phoneSync: true,
     updatedAt: 300,
   })
 })
