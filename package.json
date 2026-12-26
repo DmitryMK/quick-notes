@@ -1,6 +1,6 @@
 {
   "name": "quick-notes",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Voice & typed notes with watch alerts and phone sync.",
   "license": "MIT",
   "author": "Dmitry",
@@ -10,17 +10,21 @@
   },
   "private": true,
   "scripts": {
-    "dev": "zeus dev",
-    "build": "zeus build",
-    "preview": "zeus preview -t \"Amazfit Bip Max\"",
-    "preview:local": "zeus preview -t \"Amazfit Bip Max\" --local",
-    "preview:select": "zeus preview -s",
-    "test": "node --test tests/*.test.mjs"
+    "typecheck": "tsc --noEmit",
+    "build:ts": "tsc",
+    "watch:ts": "tsc --watch --preserveWatchOutput",
+    "dev": "npm run build:ts && zeus dev",
+    "build": "npm run build:ts && zeus build",
+    "preview": "npm run build:ts && zeus preview -t \"Amazfit Bip Max\"",
+    "preview:local": "npm run build:ts && zeus preview -t \"Amazfit Bip Max\" --local",
+    "preview:select": "npm run build:ts && zeus preview -s",
+    "test": "npm run build:ts && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@zeppos/zml": "0.0.43"
   },
   "devDependencies": {
-    "@zeppos/device-types": "^4.0.0"
+    "@zeppos/device-types": "^4.0.0",
+    "typescript": "^7.1.2"
   }
 }

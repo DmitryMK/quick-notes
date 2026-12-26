@@ -2,3 +2,11 @@ node_modules/
 dist/
 .env
 .env.*
+
+# Compiled TypeScript output for Zeus CLI
+/app.js
+/app-side/
+/page/
+/setting/
+/shared/
+/utils/

@@ -1,15 +1,15 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1099002,
+    "appId": 1144248,
     "appName": "Quick Notes",
     "appType": "app",
     "version": {
       "code": 1,
-      "name": "0.2.0"
+      "name": "1.0.0"
     },
     "icon": "icon.png",
-    "vender": "Local Dev",
+    "vender": "DmitryMK",
     "description": "Voice & typed notes with watch alerts and phone sync."
   },
   "permissions": [
@@ -19,9 +19,9 @@
   ],
   "runtime": {
     "apiVersion": {
-      "compatible": "3.0.0",
+      "compatible": "4.0.0",
       "target": "4.0.0",
-      "minVersion": "3.0"
+      "minVersion": "4.0"
     }
   },
   "targets": {
@@ -58,6 +58,36 @@
   "i18n": {
     "en-US": {
       "appName": "Quick Notes"
+    },
+    "es-ES": {
+      "appName": "Notas Rápidas"
+    },
+    "pt-BR": {
+      "appName": "Notas Rápidas"
+    },
+    "pt-PT": {
+      "appName": "Notas Rápidas"
+    },
+    "fr-FR": {
+      "appName": "Notes Rapides"
+    },
+    "de-DE": {
+      "appName": "Kurznotizen"
+    },
+    "ru-RU": {
+      "appName": "Быстрые заметки"
+    },
+    "uk-UA": {
+      "appName": "Швидкі нотатки"
+    },
+    "zh-CN": {
+      "appName": "速记笔记"
+    },
+    "ja-JP": {
+      "appName": "クイックメモ"
+    },
+    "ko-KR": {
+      "appName": "빠른 메모"
     }
   },
   "defaultLanguage": "en-US"
